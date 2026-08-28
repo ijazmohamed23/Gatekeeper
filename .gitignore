@@ -67,3 +67,5 @@ Thumbs.db
 celerybeat-schedule
 celerybeat.pid
 dump.rdb
+
+test_full_demo.py
