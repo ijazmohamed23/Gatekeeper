@@ -1,0 +1,69 @@
+# ==============================================================================
+# GateKeeper AI - Git Ignore Configuration
+# ==============================================================================
+
+# Environment variables & secrets (NEVER commit live keys)
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+env.bak/
+venv.bak/
+
+# Testing & Coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+nosetests.xml
+coverage.xml
+*.cover
+.hypothesis/
+
+# Ephemeral GateKeeper Sandboxes & Temporary Storage
+/tmp/gatekeeper_sandboxes/
+D:/tmp/gatekeeper_sandboxes/
+*.sandbox/
+scratch/
+
+# Local Scanner Reports & SBOM temporary files
+.gitleaks_report.json
+.semgrep_report.json
+.trivy_vulns.json
+.trivy_sbom_cyclonedx.json
+bom.json
+
+# Local Executables & Tunnel Binaries
+cloudflared.exe
+ngrok.exe
+*.zip
+*.tar.gz
+*.exe
+
+# IDE & Editor Specific
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Celery & Redis state
+celerybeat-schedule
+celerybeat.pid
+dump.rdb

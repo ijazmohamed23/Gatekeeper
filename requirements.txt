@@ -1,0 +1,13 @@
+fastapi==0.115.8
+uvicorn[standard]==0.34.0
+pydantic==2.10.6
+pydantic-settings==2.7.1
+celery==5.4.0
+redis==5.2.1
+PyGithub==2.6.0
+google-genai==1.2.0
+GitPython==3.1.44
+httpx==0.28.1
+pytest==8.3.4
+pytest-asyncio==0.24.0
+pytest-mock==3.14.0
