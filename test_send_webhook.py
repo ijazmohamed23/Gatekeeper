@@ -3,7 +3,14 @@
 import hashlib
 import hmac
 import json
+import sys
 import httpx
+
+if sys.platform == "win32":
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
 
 from app.config import settings
 

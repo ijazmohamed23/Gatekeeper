@@ -84,6 +84,32 @@ class SecurityOrchestrator:
             sast_findings = semgrep_runner.scan(str(self.sandbox_path))
             all_findings.extend(sast_findings)
 
+            # 3b. Execute GateKeeper Deterministic AST Security Agent (GK-001 to GK-008)
+            logger.info("Running GateKeeper AST Security Agent on PR files...")
+            try:
+                from agents.ast_agent import ASTSecurityAgent
+                ast_agent = ASTSecurityAgent()
+                ast_res = ast_agent.run({"directory": str(self.sandbox_path)})
+                for f in ast_res.get("findings", []):
+                    all_findings.append({
+                        "type": f.get("rule_id", "AST_FLAW"),
+                        "rule_id": f.get("rule_id"),
+                        "cwe": f.get("cwe"),
+                        "severity": f.get("severity", "HIGH"),
+                        "effective_severity": f.get("severity", "HIGH"),
+                        "file": f.get("file"),
+                        "line": f.get("line", 1),
+                        "end_line": f.get("end_line", f.get("line", 1)),
+                        "description": f.get("message"),
+                        "message": f.get("message"),
+                        "sink": f.get("sink"),
+                        "confidence": f.get("ast_confidence"),
+                        "code_snippet": f.get("code_snippet"),
+                        "evidence": f.get("evidence"),
+                    })
+            except Exception as ast_exc:
+                logger.error("AST Security Agent encountered error: %s", ast_exc)
+
             logger.info("Running Trivy SCA & CycloneDX SBOM Generator...")
             trivy_res = trivy_runner.scan(str(self.sandbox_path))
             sca_vulns = trivy_res.get("vulnerabilities", [])
@@ -95,14 +121,24 @@ class SecurityOrchestrator:
             enriched_sca_findings = reachability_engine.analyze_reachability(sca_vulns)
             all_findings.extend(enriched_sca_findings)
 
-            # 5. Filter Actionable vs Unreachable Findings
-            actionable_findings = [
+            # 5. Filter Actionable vs Unreachable Findings and deduplicate across scanner engines
+            raw_actionable = [
                 f
                 for f in all_findings
                 if f.get("effective_severity") in {"CRITICAL", "HIGH"}
                 or (f.get("type") == "SECRET")
                 or (f.get("type") == "SAST" and f.get("severity") in {"CRITICAL", "HIGH"})
+                or (str(f.get("rule_id", "")).startswith("GK-") and f.get("severity") in {"CRITICAL", "HIGH"})
             ]
+
+            unique_flaw_keys = set()
+            actionable_findings = []
+            for f in raw_actionable:
+                category = "SECRET" if (f.get("type") == "SECRET" or f.get("rule_id") == "GK-005") else (f.get("rule_id") or f.get("check_id") or f.get("type"))
+                key = (f.get("file"), f.get("line"), category)
+                if key not in unique_flaw_keys:
+                    unique_flaw_keys.add(key)
+                    actionable_findings.append(f)
 
             unreachable_count = sum(1 for f in enriched_sca_findings if f.get("reachability") == "UNREACHABLE")
             reachable_count = sum(1 for f in enriched_sca_findings if f.get("reachability") == "REACHABLE")

@@ -7,7 +7,7 @@ import logging
 import os
 from typing import Any, Dict
 
-from fastapi import APIRouter, Header, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel
 
 from app.config import settings
@@ -53,6 +53,7 @@ class WebhookResponse(BaseModel):
 )
 async def github_webhook(
     request: Request,
+    background_tasks: BackgroundTasks,
     x_github_event: str | None = Header(None, alias="X-GitHub-Event"),
     x_hub_signature_256: str | None = Header(None, alias="X-Hub-Signature-256"),
 ) -> WebhookResponse:
@@ -169,18 +170,48 @@ async def github_webhook(
         action,
     )
 
-    # 6. Enqueue background task via Celery
-    task = scan_pull_request_task.delay(
-        repo_full_name=repo_full_name,
-        clone_url=clone_url,
-        pr_number=pr_number,
-        head_sha=head_sha,
-        base_ref=base_ref,
-        head_ref=head_ref,
-    )
+    # 6. Fast Redis check for Celery; instantaneous fallback to FastAPI background tasks if Redis is offline
+    task_id = "local-bg-scan"
+    celery_dispatched = False
+
+    try:
+        import redis
+        r = redis.from_url(settings.REDIS_URL, socket_connect_timeout=0.3, socket_timeout=0.3)
+        if r.ping():
+            task = scan_pull_request_task.delay(
+                repo_full_name=repo_full_name,
+                clone_url=clone_url,
+                pr_number=pr_number,
+                head_sha=head_sha,
+                base_ref=base_ref,
+                head_ref=head_ref,
+            )
+            task_id = str(task.id)
+            celery_dispatched = True
+    except Exception as exc:
+        logger.info("Redis is not running (%s). Running scan via FastAPI background tasks.", exc)
+
+    if not celery_dispatched:
+        from app.core.orchestrator import SecurityOrchestrator
+
+        def _execute_local_scan():
+            try:
+                orchestrator = SecurityOrchestrator(
+                    repo_full_name=repo_full_name,
+                    clone_url=clone_url,
+                    pr_number=pr_number,
+                    head_sha=head_sha,
+                    base_ref=base_ref,
+                    head_ref=head_ref,
+                )
+                orchestrator.run_pipeline()
+            except Exception as scan_err:
+                logger.error("Local background scan failed: %s", scan_err, exc_info=True)
+
+        background_tasks.add_task(_execute_local_scan)
 
     return WebhookResponse(
         status="enqueued",
         message=f"Security scan enqueued for {repo_full_name} PR #{pr_number}",
-        task_id=str(task.id),
+        task_id=task_id,
     )
